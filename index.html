@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0605">
+<title>Wind Down</title>
+<style>
+  :root {
+    --bg: #0a0605;
+    --text: #9a7b66;
+    --dim: #5e473a;
+    --glow: #b8603a;
+    --chip: #1a1210;
+    --chip-on: #3a2419;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { overflow: hidden; }
+
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; padding: 24px 16px; text-align: center; }
+  .hidden { display: none; }
+
+  h1 { font-weight: 300; font-size: 2rem; letter-spacing: .08em; margin: 0 0 6px; }
+  .sub { color: var(--dim); margin: 0 0 32px; }
+  .group { margin-bottom: 22px; }
+  .group h2 { font-size: .8rem; font-weight: 400; letter-spacing: .15em; text-transform: uppercase;
+    color: var(--dim); margin: 0 0 10px; }
+  .chips { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .chip { background: var(--chip); border: 1px solid transparent; border-radius: 999px;
+    padding: 10px 18px; min-height: 44px; }
+  .chip[aria-pressed="true"] { background: var(--chip-on); border-color: #5a3a28; color: #c8a48c; }
+  .go { margin-top: 12px; background: var(--chip-on); border: 1px solid #5a3a28; color: #d0ad95;
+    border-radius: 999px; padding: 14px 44px; font-size: 1.1rem; letter-spacing: .1em; min-height: 48px; }
+  .chip:focus-visible, .go:focus-visible, .end:focus-visible { outline: 2px solid #8a6a55; outline-offset: 3px; }
+
+  /* session */
+  #session { background: #0a0605; }
+  .orb { width: min(60vw, 60vh, 320px); aspect-ratio: 1; border-radius: 50%;
+    background: radial-gradient(circle at 50% 45%, #c26a42 0%, #7d3f26 55%, #3a1b10 100%);
+    opacity: .55; transform: scale(.55); box-shadow: 0 0 80px 10px rgba(184,96,58,.18); }
+  .orb.off { display: none; }
+  .breath { margin-top: 28px; height: 1.4em; color: var(--dim); letter-spacing: .2em; font-size: .95rem; }
+  .words { position: absolute; left: 0; right: 0; bottom: 14vh; padding: 0 24px; font-size: 1.15rem;
+    font-weight: 300; color: var(--text); opacity: 0; transition: opacity 3s ease; }
+  .words.show { opacity: .8; }
+  .words.centered { bottom: auto; top: 50%; transform: translateY(-50%); font-size: 1.4rem; }
+
+  #sky { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: manipulation; }
+  .words.centered.big { font-size: 1.9rem; letter-spacing: .06em; }
+  #fade { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 2s linear; pointer-events: none; }
+  #controls { position: absolute; top: 0; left: 0; right: 0; padding: 18px; display: flex; justify-content: space-between;
+    align-items: center; opacity: 0; transition: opacity .6s; pointer-events: none; z-index: 2; color: var(--dim); }
+  #controls.show { opacity: 1; pointer-events: auto; }
+  .end { background: var(--chip); border: 0; border-radius: 999px; padding: 10px 20px; min-height: 44px; color: var(--text); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .words { transition-duration: 1s; }
+  }
+</style>
+</head>
+<body>
+
+<main id="setup" class="screen">
+  <h1>Wind down</h1>
+  <p class="sub">Slow and quiet. Nothing to do.</p>
+
+  <div class="group">
+    <h2>How long</h2>
+    <div class="chips" data-key="minutes">
+      <button class="chip" data-v="10">10 min</button>
+      <button class="chip" data-v="20">20 min</button>
+      <button class="chip" data-v="30">30 min</button>
+    </div>
+  </div>
+  <div class="group">
+    <h2>Sound</h2>
+    <div class="chips" data-key="sound">
+      <button class="chip" data-v="off">Quiet</button>
+      <button class="chip" data-v="brown">Deep hum</button>
+      <button class="chip" data-v="rain">Soft rain</button>
+    </div>
+  </div>
+  <div class="group">
+    <h2>Gentle game</h2>
+    <div class="chips" data-key="game">
+      <button class="chip" data-v="none">None</button>
+      <button class="chip" data-v="words">Picture it</button>
+      <button class="chip" data-v="stars">Star trace</button>
+    </div>
+  </div>
+  <div class="group" id="extras">
+    <h2>Extras</h2>
+    <div class="chips">
+      <button class="chip" id="optBreath">Breathing circle</button>
+      <button class="chip" id="optWords">Gentle words</button>
+    </div>
+  </div>
+  <button class="go" id="begin">Begin</button>
+</main>
+
+<main id="session" class="screen hidden" aria-live="polite">
+  <div id="controls"><span id="remain"></span><button class="end" id="endBtn">End</button></div>
+  <canvas id="sky" class="hidden"></canvas>
+  <div class="orb" id="orb"></div>
+  <div class="breath" id="breath"></div>
+  <div class="words" id="words"></div>
+  <div id="fade"></div>
+</main>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const defaults = { minutes: "20", sound: "brown", game: "words", breath: true, words: true };
+  let cfg = { ...defaults };
+  try { Object.assign(cfg, JSON.parse(localStorage.getItem("winddown") || "{}")); } catch {}
+  const save = () => { try { localStorage.setItem("winddown", JSON.stringify(cfg)); } catch {} };
+
+  function paint() {
+    document.querySelectorAll(".chips[data-key]").forEach(g => {
+      g.querySelectorAll(".chip").forEach(c =>
+        c.setAttribute("aria-pressed", String(c.dataset.v === cfg[g.dataset.key])));
+    });
+    $("#optBreath").setAttribute("aria-pressed", String(cfg.breath));
+    $("#optWords").setAttribute("aria-pressed", String(cfg.words));
+    $("#extras").classList.toggle("hidden", cfg.game !== "none");
+  }
+  document.querySelectorAll(".chips[data-key]").forEach(g =>
+    g.addEventListener("click", e => {
+      const c = e.target.closest(".chip"); if (!c) return;
+      cfg[g.dataset.key] = c.dataset.v; save(); paint();
+    }));
+  $("#optBreath").onclick = () => { cfg.breath = !cfg.breath; save(); paint(); };
+  $("#optWords").onclick = () => { cfg.words = !cfg.words; save(); paint(); };
+  paint();
+
+  // ---------- sound ----------
+  let ctx, master, srcNode;
+  function startSound(kind, totalMs) {
+    if (kind === "off") return;
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const len = ctx.sampleRate * 6;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    if (kind === "brown") {
+      let last = 0;
+      for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; }
+    } else {
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    }
+    // make the loop seamless: crossfade the last 0.5s into the start
+    const x = Math.floor(ctx.sampleRate * 0.5);
+    for (let i = 0; i < x; i++) { const t = i / x; d[i] = d[i] * t + d[len - x + i] * (1 - t); }
+    srcNode = ctx.createBufferSource(); srcNode.buffer = buf; srcNode.loop = true;
+    srcNode.loopStart = 0; srcNode.loopEnd = (len - x) / ctx.sampleRate;
+    const filt = ctx.createBiquadFilter();
+    if (kind === "brown") { filt.type = "lowpass"; filt.frequency.value = 500; }
+    else { filt.type = "bandpass"; filt.frequency.value = 2200; filt.Q.value = 0.4; }
+    master = ctx.createGain();
+    const peak = kind === "brown" ? 0.5 : 0.12;
+    const now = ctx.currentTime, total = totalMs / 1000;
+    master.gain.setValueAtTime(0, now);
+    master.gain.linearRampToValueAtTime(peak, now + 8);                 // slow fade in
+    master.gain.setValueAtTime(peak, now + total * 0.6);
+    master.gain.linearRampToValueAtTime(0, now + total - 2);            // slow fade out
+    srcNode.connect(filt).connect(master).connect(ctx.destination);
+    srcNode.start();
+  }
+  function stopSound() {
+    try { srcNode && srcNode.stop(); ctx && ctx.close(); } catch {}
+    ctx = srcNode = master = null;
+  }
+
+  // ---------- wake lock ----------
+  let lock = null, running = false;
+  async function getLock() { try { lock = await navigator.wakeLock.request("screen"); } catch {} }
+  document.addEventListener("visibilitychange", () => { if (running && document.visibilityState === "visible") getLock(); });
+
+  // ---------- game 1: Picture it ----------
+  // A real sleep trick ("cognitive shuffle"): picturing random, unrelated things
+  // crowds out worry thoughts and feels like the start of dreaming.
+  const things = ("apple bicycle candle river teapot lighthouse blanket mushroom violin pebble umbrella " +
+    "sailboat pillow garden gate wheelbarrow lantern butterfly spoon staircase windmill snowflake " +
+    "kettle hammock acorn suitcase moon bridge sock raincoat cactus ladder pumpkin feather bell " +
+    "bookshelf campfire daisy tractor bucket kite curtain pineapple canoe scarf rooftop toothbrush " +
+    "cloud biscuit key clock compass drum fern jar lemon mitten notebook orange paintbrush quilt " +
+    "radio sandcastle tent train wagon whistle yo-yo zebra cabin ferry harbour meadow orchard " +
+    "puddle tulip waterfall village hill beehive cottage bakery pond shell sunflower tunnel boot").split(" ");
+  function shuffled(a) {
+    a = a.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  function pictureLoop() {
+    const w = $("#words");
+    w.classList.add("centered", "big");
+    let deck = shuffled(things);
+    const next = () => {
+      if (!running) return;
+      if (!deck.length) deck = shuffled(things);
+      const p = Math.min((Date.now() - startAt) / totalMs, 1);
+      const hold = 7000 + p * 7000;           // each picture lingers longer as you get sleepier
+      showWords(deck.pop(), hold);
+      later(next, hold + 3500);
+    };
+    showWords("Picture each thing.", 6000);
+    later(() => showWords("No need to link them.", 6000), 9500);
+    later(next, 19000);
+  }
+
+  // ---------- game 2: Star trace ----------
+  // Tap the softly pulsing star, then the next. A small picture draws itself, fades, and a new one appears.
+  // No score, no timer, nothing to lose.
+  const sky = $("#sky"), g = sky.getContext("2d");
+  let skyRAF = 0, bgStars = [], cons = null, chimeCtx = null;
+  const notes = [261.6, 293.7, 329.6, 392, 440, 523.3, 587.3, 659.3];
+  function sizeSky() {
+    const dpr = window.devicePixelRatio || 1;
+    sky.width = innerWidth * dpr; sky.height = innerHeight * dpr;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    bgStars = Array.from({ length: 45 }, () => ({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, r: Math.random() * 1.1 + .3 }));
+  }
+  function newCons() {
+    const w = innerWidth, h = innerHeight, m = 70, minD = Math.min(110, w / 4);
+    const n = 5 + Math.floor(Math.random() * 3), pts = [];
+    for (let tries = 0; pts.length < n && tries < 400; tries++) {
+      const q = { x: m + Math.random() * (w - 2 * m), y: m + Math.random() * (h - 2 * m) };
+      if (pts.every(o => Math.hypot(o.x - q.x, o.y - q.y) > minD)) pts.push(q);
+    }
+    // walk to the nearest unvisited star each time so lines stay tidy
+    const order = [pts.splice(pts.reduce((b, q, i) => q.x < pts[b].x ? i : b, 0), 1)[0]];
+    while (pts.length) {
+      const last = order[order.length - 1];
+      let bi = 0;
+      pts.forEach((q, i) => { if (Math.hypot(q.x - last.x, q.y - last.y) < Math.hypot(pts[bi].x - last.x, pts[bi].y - last.y)) bi = i; });
+      order.push(pts.splice(bi, 1)[0]);
+    }
+    cons = { pts: order, next: 0, born: performance.now(), done: 0 };
+  }
+  function chime(i) {
+    if (cfg.sound === "off") return;
+    try {
+      chimeCtx = chimeCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const o = chimeCtx.createOscillator(), gn = chimeCtx.createGain(), t = chimeCtx.currentTime;
+      o.type = "sine"; o.frequency.value = notes[i % notes.length];
+      gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(0.04, t + 0.05);
+      gn.gain.exponentialRampToValueAtTime(0.0001, t + 3);
+      o.connect(gn).connect(chimeCtx.destination); o.start(t); o.stop(t + 3.1);
+    } catch {}
+  }
+  function drawSky(now) {
+    skyRAF = requestAnimationFrame(drawSky);
+    g.clearRect(0, 0, innerWidth, innerHeight);
+    g.fillStyle = "rgba(200,160,130,.22)";
+    bgStars.forEach(s => { g.beginPath(); g.arc(s.x, s.y, s.r, 0, 6.3); g.fill(); });
+    if (!cons) return;
+    let a = Math.min(1, (now - cons.born) / 3000);
+    if (cons.done) {
+      a *= 1 - Math.min(1, Math.max(0, (now - cons.done - 3500) / 3500));
+      if (now - cons.done > 7500) { newCons(); return; }
+    }
+    const P = cons.pts;
+    g.strokeStyle = `rgba(210,165,130,${.45 * a})`; g.lineWidth = 1.5;
+    g.beginPath();
+    for (let i = 0; i < cons.next; i++) i ? g.lineTo(P[i].x, P[i].y) : g.moveTo(P[i].x, P[i].y);
+    g.stroke();
+    P.forEach((q, i) => {
+      const lit = i < cons.next, isNext = i === cons.next && !cons.done;
+      let r = lit ? 4 : 3, al = lit ? .95 : .35;
+      if (isNext) { const pulse = (Math.sin(now / 800) + 1) / 2; r = 4 + pulse * 2; al = .6 + pulse * .3;
+        g.strokeStyle = `rgba(210,165,130,${.25 * a * (1 - pulse)})`; g.beginPath(); g.arc(q.x, q.y, 12 + pulse * 14, 0, 6.3); g.stroke(); }
+      if (lit) { const gr = g.createRadialGradient(q.x, q.y, 0, q.x, q.y, 26);
+        gr.addColorStop(0, `rgba(230,180,140,${.45 * a})`); gr.addColorStop(1, "rgba(230,180,140,0)");
+        g.fillStyle = gr; g.beginPath(); g.arc(q.x, q.y, 26, 0, 6.3); g.fill(); }
+      g.fillStyle = `rgba(235,195,160,${al * a})`; g.beginPath(); g.arc(q.x, q.y, r, 0, 6.3); g.fill();
+    });
+  }
+  sky.addEventListener("click", e => {
+    if (!cons || cons.done) return;
+    const q = cons.pts[cons.next];
+    if (Math.hypot(e.clientX - q.x, e.clientY - q.y) < 48) {
+      e.stopPropagation();                         // a hit shouldn't pop up the controls
+      chime(cons.next);
+      if (++cons.next === cons.pts.length) cons.done = performance.now();
+    }
+  });
+  addEventListener("resize", () => { if (running && cfg.game === "stars") { sizeSky(); newCons(); } });
+  function startStars() { sky.classList.remove("hidden"); sizeSky(); newCons(); skyRAF = requestAnimationFrame(drawSky); }
+  function stopStars() {
+    cancelAnimationFrame(skyRAF); sky.classList.add("hidden");
+    try { chimeCtx && chimeCtx.close(); } catch {}
+    chimeCtx = null; cons = null;
+  }
+
+  // ---------- session ----------
+  const lines = [
+    "Nothing left to do tonight.",
+    "Let your jaw go loose.",
+    "Drop your shoulders.",
+    "Feel the weight of your body.",
+    "Let your breath be slow.",
+    "Thoughts can wait until morning.",
+    "Soften your eyes.",
+    "You are safe. You can rest."
+  ];
+  let timers = [], startAt = 0, totalMs = 0, ctlTimer;
+  const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
+
+  function showWords(text, ms) {
+    const w = $("#words");
+    w.textContent = text; w.classList.add("show");
+    later(() => w.classList.remove("show"), ms);
+  }
+
+  function breathe() {
+    if (!running) return;
+    const p = Math.min((Date.now() - startAt) / totalMs, 1);
+    const inS = 4 + p * 1;       // gets a little slower as you go
+    const outS = 6 + p * 4;
+    const orb = $("#orb"), label = $("#breath");
+    label.textContent = "in";
+    orb.style.transition = `transform ${inS}s ease-in-out`; orb.style.transform = "scale(1)";
+    later(() => {
+      label.textContent = "out";
+      orb.style.transition = `transform ${outS}s ease-in-out`; orb.style.transform = "scale(.55)";
+      later(breathe, outS * 1000);
+    }, inS * 1000);
+  }
+
+  function begin() {
+    totalMs = Number(cfg.minutes) * 60 * 1000;
+    startAt = Date.now(); running = true;
+    $("#setup").classList.add("hidden");
+    $("#session").classList.remove("hidden");
+    const plain = cfg.game === "none";
+    $("#orb").classList.toggle("off", !(plain && cfg.breath));
+    $("#breath").textContent = "";
+    $("#words").className = "words";
+    $("#fade").style.opacity = 0;
+    getLock(); startSound(cfg.sound, totalMs);
+
+    // screen slowly goes to black over the whole session (fading is the point: less light, less alert)
+    later(() => {
+      const f = $("#fade");
+      f.style.transition = `opacity ${totalMs * 0.95}ms linear`;
+      f.style.opacity = plain ? 0.97 : 0.88;   // games keep a little light so you can still play
+    }, 500);
+
+    if (cfg.game === "words") pictureLoop();
+    if (cfg.game === "stars") startStars();
+    if (plain && cfg.breath) later(breathe, 1500);
+    if (plain && cfg.words) {
+      const gap = totalMs * 0.75 / lines.length;
+      lines.forEach((l, i) => later(() => showWords(l, 9000), 4000 + i * gap));
+    }
+    later(finish, totalMs);
+  }
+
+  function cleanup() {
+    running = false;
+    timers.forEach(clearTimeout); timers = [];
+    stopSound(); stopStars();
+    try { lock && lock.release(); } catch {}
+    lock = null;
+  }
+
+  function finish() {
+    cleanup();
+    $("#orb").classList.add("off");
+    $("#breath").textContent = ""; $("#words").classList.remove("show");
+    $("#fade").style.transition = "opacity 4s linear"; $("#fade").style.opacity = 1;
+  }
+
+  function end() {
+    cleanup();
+    $("#session").classList.add("hidden");
+    $("#setup").classList.remove("hidden");
+    $("#controls").classList.remove("show");
+  }
+
+  // tap anywhere to peek at the controls; they hide again on their own
+  $("#session").addEventListener("click", e => {
+    if (e.target.closest(".end")) return;
+    const c = $("#controls");
+    const left = Math.max(0, Math.round((totalMs - (Date.now() - startAt)) / 60000));
+    $("#remain").textContent = running ? `${left} min left` : "";
+    c.classList.add("show");
+    clearTimeout(ctlTimer); ctlTimer = setTimeout(() => c.classList.remove("show"), 4000);
+  });
+  $("#endBtn").onclick = end;
+  $("#begin").onclick = begin;
+})();
+</script>
+</body>
+</html>

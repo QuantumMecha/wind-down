@@ -1,0 +1,3 @@
+.deploy-url
+.env*
+!.env.example
